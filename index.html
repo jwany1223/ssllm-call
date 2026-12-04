@@ -64,7 +64,7 @@
     <div class="sub">Safari 음성 인식 + iOS 단축어(AI전화) 즉시 연동</div>
 
     <div id="status" class="status">
-      ✅ 준비 완료! 모델 로딩 없이 바로 음성 테스트가 가능합니다.
+      ✅ 준비 완료! 버튼을 누르고 이름을 말씀해 주세요.
     </div>
 
     <button id="btnMic">🎤 음성 명령 시작 ("가나다에게 전화 걸어")</button>
@@ -93,6 +93,24 @@
     const targetTextEl = document.getElementById("targetText");
 
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let activeRecognition = null;
+
+    function resetUI(msg) {
+      btnMic.classList.remove("recording");
+      btnMic.textContent = '🎤 음성 명령 시작 ("가나다에게 전화 걸어")';
+      if (msg) statusEl.textContent = msg;
+    }
+
+    // 단축어/통화 화면에서 Safari로 복귀할 때 멈춘 세션 강제 정리
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        if (activeRecognition) {
+          try { activeRecognition.abort(); } catch (e) {}
+          activeRecognition = null;
+        }
+        resetUI("✅ 복귀 완료! 다시 음성 명령 버튼을 누르세요.");
+      }
+    });
 
     function findContact(spoken) {
       const compact = spoken.replace(/\s+/g, "");
@@ -102,13 +120,19 @@
       return null;
     }
 
-    btnMic.addEventListener("click", () => {
+    function startListening(isRetry = false) {
       if (!SpeechRecognition) {
         statusEl.textContent = "⚠️ 이 브라우저는 음성 인식을 지원하지 않습니다. Safari를 확인해 주세요.";
         return;
       }
 
+      if (activeRecognition) {
+        try { activeRecognition.abort(); } catch (e) {}
+        activeRecognition = null;
+      }
+
       const recognition = new SpeechRecognition();
+      activeRecognition = recognition;
       recognition.lang = "ko-KR";
       recognition.interimResults = false;
       recognition.maxAlternatives = 1;
@@ -126,6 +150,7 @@
 
         if (target) {
           statusEl.textContent = `📞 '${target}'에게 AI전화 단축어 실행 중...`;
+          try { recognition.stop(); } catch (e) {}
           const url = `shortcuts://run-shortcut?name=${encodeURIComponent("AI전화")}&input=text&text=${encodeURIComponent(target)}`;
           window.location.href = url;
         } else {
@@ -134,16 +159,23 @@
       };
 
       recognition.onerror = (e) => {
-        statusEl.textContent = "음성 인식 오류: " + e.error;
+        // 복귀 직후 첫 aborted 오류는 0.3초 뒤 자동 1회 재시도
+        if (e.error === "aborted" && !isRetry) {
+          setTimeout(() => startListening(true), 300);
+          return;
+        }
+        resetUI("음성 인식 오류: " + e.error);
       };
 
       recognition.onend = () => {
-        btnMic.classList.remove("recording");
-        btnMic.textContent = '🎤 음성 명령 시작 ("가나다에게 전화 걸어")';
+        activeRecognition = null;
+        resetUI();
       };
 
       recognition.start();
-    });
+    }
+
+    btnMic.addEventListener("click", () => startListening(false));
   </script>
 </body>
 </html>
