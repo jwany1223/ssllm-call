@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>On-Device ssLLM 음성 자동 전화</title>
+  <title>경량 음성 자동 전화 테스트</title>
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
@@ -22,7 +22,6 @@
       border-radius: 16px;
       padding: 20px;
       box-sizing: border-box;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
     }
     h1 { font-size: 20px; margin: 0 0 8px; text-align: center; }
     .sub { font-size: 13px; color: #94a3b8; text-align: center; margin-bottom: 16px; }
@@ -43,36 +42,32 @@
       border: none;
       border-radius: 12px;
       cursor: pointer;
-      margin-bottom: 12px;
-      transition: 0.2s;
+      background: #10b981;
+      color: white;
     }
-    #btnLoad { background: #3b82f6; color: white; }
-    #btnMic { background: #10b981; color: white; display: none; }
-    #btnMic.recording { background: #ef4444; animation: pulse 1.2s infinite; }
-    @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
+    button.recording { background: #ef4444; }
     .box {
       background: #0f172a;
       border-radius: 10px;
       padding: 12px;
-      margin-top: 10px;
+      margin-top: 12px;
       font-size: 14px;
     }
     .label { color: #94a3b8; font-size: 12px; margin-bottom: 4px; }
-    .val { font-weight: bold; color: #f1f5f9; word-break: break-all; }
+    .val { font-weight: bold; color: #f1f5f9; }
     .contacts { font-size: 12px; color: #cbd5e1; margin-top: 14px; line-height: 1.6; }
   </style>
 </head>
 <body>
   <div class="card">
-    <h1>📱 On-Device ssLLM 음성 전화</h1>
-    <div class="sub">iPhone 13 로컬 추론(Qwen2.5-0.5B) + iOS 단축어 연동</div>
+    <h1>📱 경량 음성 자동 전화</h1>
+    <div class="sub">Safari 음성 인식 + iOS 단축어(AI전화) 즉시 연동</div>
 
     <div id="status" class="status">
-      [대기 중] 아래 버튼을 눌러 소형 언어 모델(ssLLM)을 아이폰 메모리에 로드하세요.
+      ✅ 준비 완료! 모델 로딩 없이 바로 음성 테스트가 가능합니다.
     </div>
 
-    <button id="btnLoad">1. 아이폰에 ssLLM 모델 올리기</button>
-    <button id="btnMic">🎤 음성 명령 시작 ("OOO에게 전화 걸어")</button>
+    <button id="btnMic">🎤 음성 명령 시작 ("가나다에게 전화 걸어")</button>
 
     <div class="box">
       <div class="label">1) 음성 인식(STT) 텍스트</div>
@@ -80,8 +75,8 @@
     </div>
 
     <div class="box">
-      <div class="label">2) ssLLM 추출 결과 (수신자 이름)</div>
-      <div id="llmText" class="val">-</div>
+      <div class="label">2) 추출된 수신자 이름</div>
+      <div id="targetText" class="val">-</div>
     </div>
 
     <div class="contacts">
@@ -90,44 +85,29 @@
     </div>
   </div>
 
-  <script type="module">
-    import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.3.3";
-
-    env.allowLocalModels = false;
-
+  <script>
+    const CONTACTS = ["가나다", "라마바", "사아자", "차카타", "파하가"];
     const statusEl = document.getElementById("status");
-    const btnLoad = document.getElementById("btnLoad");
     const btnMic = document.getElementById("btnMic");
     const sttTextEl = document.getElementById("sttText");
-    const llmTextEl = document.getElementById("llmText");
-
-    let generator = null;
-    const CONTACTS = ["가나다", "라마바", "사아자", "차카타", "파하가"];
-
-    btnLoad.addEventListener("click", async () => {
-      btnLoad.disabled = true;
-      statusEl.textContent = "⏳ 모델 다운로드 및 iPhone 13 메모리 적재 중... (첫 실행 시 약 30~60초 소요)";
-      try {
-        generator = await pipeline(
-          "text-generation",
-          "onnx-community/Qwen2.5-0.5B-Instruct",
-          { dtype: "q4" }
-        );
-        statusEl.textContent = "✅ ssLLM 온디바이스 탑재 완료! 마이크 버튼을 누르고 명령하세요.";
-        btnLoad.style.display = "none";
-        btnMic.style.display = "block";
-      } catch (err) {
-        statusEl.textContent = "❌ 모델 로드 오류: " + err.message;
-        btnLoad.disabled = false;
-      }
-    });
+    const targetTextEl = document.getElementById("targetText");
 
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      statusEl.textContent = "⚠️ 이 브라우저는 음성 인식을 지원하지 않습니다. iPhone Safari를 사용해 주세요.";
+
+    function findContact(spoken) {
+      const compact = spoken.replace(/\s+/g, "");
+      for (const name of CONTACTS) {
+        if (compact.includes(name)) return name;
+      }
+      return null;
     }
 
     btnMic.addEventListener("click", () => {
+      if (!SpeechRecognition) {
+        statusEl.textContent = "⚠️ 이 브라우저는 음성 인식을 지원하지 않습니다. Safari를 확인해 주세요.";
+        return;
+      }
+
       const recognition = new SpeechRecognition();
       recognition.lang = "ko-KR";
       recognition.interimResults = false;
@@ -135,22 +115,21 @@
 
       btnMic.classList.add("recording");
       btnMic.textContent = "🎙️ 듣는 중... ('가나다에게 전화 걸어')";
-      statusEl.textContent = "음성 명령을 말씀해 주세요...";
+      statusEl.textContent = "말씀해 주세요...";
 
-      recognition.onresult = async (event) => {
+      recognition.onresult = (event) => {
         const spoken = event.results[0][0].transcript.trim();
         sttTextEl.textContent = spoken;
-        statusEl.textContent = "🧠 온디바이스 ssLLM이 수신자 이름을 분석 중...";
 
-        const targetName = await extractTargetName(spoken);
-        llmTextEl.textContent = targetName;
+        const target = findContact(spoken);
+        targetTextEl.textContent = target || "일치 없음";
 
-        if (targetName && targetName !== "NONE") {
-          statusEl.textContent = `📞 '${targetName}'에게 자동 전화 발신 실행 중...`;
-          const shortcutUrl = `shortcuts://run-shortcut?name=${encodeURIComponent("AI전화")}&input=text&text=${encodeURIComponent(targetName)}`;
-          window.location.href = shortcutUrl;
+        if (target) {
+          statusEl.textContent = `📞 '${target}'에게 AI전화 단축어 실행 중...`;
+          const url = `shortcuts://run-shortcut?name=${encodeURIComponent("AI전화")}&input=text&text=${encodeURIComponent(target)}`;
+          window.location.href = url;
         } else {
-          statusEl.textContent = "⚠️ 전화할 대상을 찾지 못했습니다. 다시 말씀해 주세요.";
+          statusEl.textContent = "⚠️ 5명 중 일치하는 이름이 없습니다. 다시 말해 주세요.";
         }
       };
 
@@ -160,43 +139,11 @@
 
       recognition.onend = () => {
         btnMic.classList.remove("recording");
-        btnMic.textContent = "🎤 음성 명령 시작 (\"OOO에게 전화 걸어\")";
+        btnMic.textContent = '🎤 음성 명령 시작 ("가나다에게 전화 걸어")';
       };
 
       recognition.start();
     });
-
-    async function extractTargetName(sentence) {
-      const messages = [
-        {
-          role: "system",
-          content: `너는 전화 발신 명령에서 수신자 이름만 정확히 추출하는 온디바이스 AI다.
-연락처 목록: [${CONTACTS.join(", ")}]
-규칙:
-1. 사용자 문장에서 전화를 걸 대상 이름 하나만 출력하라.
-2. 조사(에게, 한테, 야 등)나 다른 설명은 절대 붙이지 마라.
-3. 연락처 목록에 있는 이름과 발음이 가장 비슷한 이름을 선택하라.
-4. 전화 명령이 아니면 NONE 만 출력하라.`
-        },
-        {
-          role: "user",
-          content: sentence
-        }
-      ];
-
-      const output = await generator(messages, {
-        max_new_tokens: 15,
-        do_sample: false
-      });
-
-      const rawReply = output[0].generated_text.at(-1).content.trim();
-      for (const name of CONTACTS) {
-        if (rawReply.includes(name) || sentence.replace(/\s+/g, "").includes(name)) {
-          return name;
-        }
-      }
-      return rawReply;
-    }
   </script>
 </body>
 </html>
